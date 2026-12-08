@@ -99,7 +99,15 @@ if (flags.get('demo') === true) {
     if (!tenant) {
       throw new Error(`Tenant "${tenantSlug}" not found`);
     }
-    const account = await new AccountsService(accounts, new SecretBoxService(config())).create({
+    const service = new AccountsService(accounts, new SecretBoxService(config()));
+    const existing = await accounts.findOne({ tenantId: tenant._id, platform: Platform.YOUTUBE, externalId: channel.id });
+    if (existing) {
+      await service.updateCredentials(existing._id, credentials);
+      console.log(`\
+Updated the credentials of the existing YouTube account ${String(existing._id)} (stored encrypted).`);
+      return;
+    }
+    const account = await service.create({
       tenantId: tenant._id,
       platform: Platform.YOUTUBE,
       externalId: channel.id,
