@@ -9,3 +9,5 @@ token.json
 *.log
 .DS_Store
 *.tsbuildinfo
+
+schedule-import-preview.json
