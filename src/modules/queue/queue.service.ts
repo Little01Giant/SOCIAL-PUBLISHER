@@ -6,7 +6,7 @@ import { PublisherRegistry } from '../platforms/publisher-registry.service.js';
 import { MediaUrlService } from '../sources/media-url.service.js';
 import { AccountsService } from '../tenants/accounts.service.js';
 import { MAX_RETRIES, STALE_LOCK_MS } from './queue.constants.js';
-import { Post, PostStatus, type PostDocument } from './schemas/post.schema.js';
+import { Post, PostStatus, SourceType, type PostDocument } from './schemas/post.schema.js';
 
 /** The worker lost its lock (another run took the job over), so it must not touch the job again. */
 class LockLostError extends Error {}
@@ -34,7 +34,7 @@ export class QueueService {
   /** Read-only: what the next run would publish. Nothing is claimed, locked or sent. */
   async previewDue(now = new Date()): Promise<DuePostPreview[]> {
     const due = await this.posts
-      .find({ status: PostStatus.PENDING, scheduledAt: { $lte: now }, retryCount: { $lt: MAX_RETRIES } })
+      .find({ status: PostStatus.PENDING, sourceType: { $ne: SourceType.LOCAL }, scheduledAt: { $lte: now }, retryCount: { $lt: MAX_RETRIES } })
       .sort({ scheduledAt: 1 })
       .lean();
     return due.map((post) => ({
@@ -79,7 +79,7 @@ export class QueueService {
       return recovered;
     }
     return this.posts.findOneAndUpdate(
-      { _id: { $nin: exclude }, status: PostStatus.PENDING, scheduledAt: { $lte: now }, retryCount: { $lt: MAX_RETRIES } },
+      { _id: { $nin: exclude }, status: PostStatus.PENDING, sourceType: { $ne: SourceType.LOCAL }, scheduledAt: { $lte: now }, retryCount: { $lt: MAX_RETRIES } },
       { $set: { status: PostStatus.PROCESSING, lockedAt: now } },
       { returnDocument: 'after', sort: { scheduledAt: 1 } },
     );

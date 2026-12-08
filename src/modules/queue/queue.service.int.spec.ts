@@ -94,6 +94,18 @@ describe('QueueService', () => {
     expect((await posts.findById(future._id).lean())?.status).toBe(PostStatus.PENDING);
   });
 
+  it('never publishes a video that is not uploaded to R2 yet, even when it is due', async () => {
+    const local = await makePost('notuploaded', { sourceType: SourceType.LOCAL });
+    const { publisher, calls } = fakePublisher(async () => ({ externalId: 'x' }));
+    const queue = makeQueue(publisher);
+
+    await queue.processQueue();
+
+    expect(calls).toHaveLength(0);
+    expect((await posts.findById(local._id).lean())?.status).toBe(PostStatus.PENDING);
+    expect(await queue.previewDue()).toHaveLength(0);
+  });
+
   it('never publishes a post twice when two workers run at the same time', async () => {
     for (const id of ['a', 'b', 'c', 'd']) {
       await makePost(id);

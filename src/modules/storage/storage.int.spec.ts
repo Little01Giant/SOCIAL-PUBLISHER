@@ -1,12 +1,17 @@
 import { ConfigService } from '@nestjs/config';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose, { Types, type Model } from 'mongoose';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { Post, PostSchema, PostStatus, SourceType, type PostDocument } from '../queue/schemas/post.schema.js';
 import { GoogleDriveService } from '../sources/google-drive.service.js';
 import { Platform } from '../tenants/schemas/account.schema.js';
 import { Tenant, TenantSchema, type TenantDocument } from '../tenants/schemas/tenant.schema.js';
+import { indexLocalVideos, localFileId } from './local-videos.js';
 import { MonthUploadService } from './month-upload.service.js';
+import { UploadStatusService } from './upload-status.service.js';
 import type { ObjectStore } from './object-store.js';
 import { ObjectStoreProvider } from './object-store.provider.js';
 import { StorageCleanupService } from './storage-cleanup.service.js';
@@ -163,6 +168,72 @@ describe('MonthUploadService', () => {
     const report = await makeService(new MemoryStore()).service.run({ month: '2027-01', apply: true });
 
     expect(report.videos).toBe(0);
+  });
+});
+
+describe('uploading from a local folder', () => {
+  const BYTES = Buffer.from('local-video-bytes');
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'reels-'));
+    await mkdir(join(root, 'Reels', 'single_city'), { recursive: true });
+    await writeFile(join(root, 'Reels', 'single_city', 'bali.mp4'), BYTES);
+    await writeFile(join(root, 'Reels', 'single_city', 'extra.mp4'), BYTES);
+  });
+
+  function service(store: ObjectStore): MonthUploadService {
+    const s = new MonthUploadService(posts, tenants, {} as GoogleDriveService, providerFor(store), new ConfigService({ R2_PUBLIC_BASE_URL: 'https://media.example.test' }));
+    s.fetchFn = async () => ({ ok: true, status: 200 });
+    return s;
+  }
+  const localPost = (name: string, month = '2027-01') =>
+    makePost(localFileId(name), inMonth(month), { sourceType: SourceType.LOCAL, fileName: name });
+
+  it('uploads the file from disk and switches the post to R2', async () => {
+    await localPost('bali.mp4');
+    const store = new MemoryStore();
+
+    const report = await service(store).run({ month: '2027-01', apply: true, local: await indexLocalVideos(root) });
+
+    expect(report).toMatchObject({ uploaded: 1, postsSwitched: 1, failed: [] });
+    expect(store.objects.get(`goaylal/2027-01/${localFileId('bali.mp4')}.mp4`)).toEqual(BYTES);
+    expect((await posts.findOne({}).lean())?.sourceType).toBe(SourceType.R2);
+  });
+
+  it('leaves the post local when the file is not in the folder', async () => {
+    await localPost('missing.mp4');
+
+    const report = await service(new MemoryStore()).run({ month: '2027-01', apply: true, local: await indexLocalVideos(root) });
+
+    expect(report.failed[0]?.reason).toContain('not found');
+    expect((await posts.findOne({}).lean())?.sourceType).toBe(SourceType.LOCAL);
+  });
+
+  it('refuses a name that exists twice instead of guessing', async () => {
+    await mkdir(join(root, 'Other'), { recursive: true });
+    await writeFile(join(root, 'Other', 'bali.mp4'), Buffer.from('different'));
+    await localPost('bali.mp4');
+
+    const report = await service(new MemoryStore()).run({ month: '2027-01', apply: true, local: await indexLocalVideos(root) });
+
+    expect(report.failed[0]?.reason).toContain('not unique');
+  });
+
+  it('reports what is uploaded, what is not, and which local videos are unscheduled', async () => {
+    await localPost('bali.mp4');
+    await makePost('uploaded0001', inMonth('2027-01'), { sourceType: SourceType.R2, mediaKey: 'goaylal/2027-01/uploaded0001.mp4', fileName: 'seoul.mp4' });
+    await makePost('gone0000001', inMonth('2027-01'), { sourceType: SourceType.R2, mediaKey: 'goaylal/2027-01/gone0000001.mp4', fileName: 'gone.mp4' });
+    const store = new MemoryStore();
+    store.objects.set('goaylal/2027-01/uploaded0001.mp4', BYTES);
+
+    const report = await new UploadStatusService(posts, tenants).run({ tenantSlug: 'goaylal', local: await indexLocalVideos(root), store });
+
+    expect(report.verifiedAgainstR2).toBe(true);
+    expect(report.months).toEqual([
+      { month: '2027-01', posts: 3, uploaded: 1, notUploaded: ['bali.mp4'], missingOnR2: ['gone.mp4'], missingLocally: [] },
+    ]);
+    expect(report.unscheduled).toEqual(['extra.mp4']);
   });
 });
 

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { readFile } from 'node:fs/promises';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -6,6 +7,7 @@ import { monthStart, nextMonth } from '../../common/utils/month.js';
 import { Post, PostStatus, SourceType, type PostDocument } from '../queue/schemas/post.schema.js';
 import { GoogleDriveService } from '../sources/google-drive.service.js';
 import { Tenant, type TenantDocument } from '../tenants/schemas/tenant.schema.js';
+import type { LocalIndex } from './local-videos.js';
 import { mediaKeyFor, type ObjectStore } from './object-store.js';
 import { ObjectStoreProvider } from './object-store.provider.js';
 
@@ -17,6 +19,8 @@ export interface UploadOptions {
   readonly apply: boolean;
   /** Check the public URL answers before switching posts to it. On by default. */
   readonly checkPublic?: boolean;
+  /** Videos on this computer, by file name. Needed for posts whose source is `local`. */
+  readonly local?: LocalIndex;
 }
 
 export interface UploadReport {
@@ -60,7 +64,7 @@ export class MonthUploadService {
     const due = await this.posts
       .find({
         status: PostStatus.PENDING,
-        sourceType: SourceType.DRIVE,
+        sourceType: { $in: [SourceType.DRIVE, SourceType.LOCAL] },
         scheduledAt: { $gte: from, $lt: to },
         ...(tenantFilter ? { tenantId: { $in: tenantFilter } } : {}),
       })
@@ -68,14 +72,14 @@ export class MonthUploadService {
 
     const slugs = new Map((await this.tenants.find({ _id: { $in: [...new Set(due.map((p) => String(p.tenantId)))] } }).lean()).map((t) => [String(t._id), t.slug]));
     // One upload per (tenant, Drive file), even when several accounts post the same video.
-    const videos = new Map<string, { tenantId: PostDocument['tenantId']; fileId: string; fileName: string; key: string }>();
+    const videos = new Map<string, { tenantId: PostDocument['tenantId']; fileId: string; fileName: string; key: string; local: boolean }>();
     for (const post of due) {
       const slug = slugs.get(String(post.tenantId));
       if (!slug) {
         continue;
       }
       const key = mediaKeyFor(slug, options.month, post.sourceFileId);
-      videos.set(key, { tenantId: post.tenantId, fileId: post.sourceFileId, fileName: post.fileName, key });
+      videos.set(key, { tenantId: post.tenantId, fileId: post.sourceFileId, fileName: post.fileName, key, local: post.sourceType === SourceType.LOCAL });
     }
 
     const report = { month: options.month, dryRun: !options.apply, videos: videos.size, uploaded: 0, alreadyOnR2: 0, postsSwitched: 0, failed: [] as UploadReport['failed'] };
@@ -86,7 +90,9 @@ export class MonthUploadService {
     const store = this.stores.get();
     for (const video of videos.values()) {
       try {
-        const wasThere = await this.ensureUploaded(store, video.fileId, video.key);
+        const wasThere = video.local
+          ? await this.ensureUploadedFromDisk(store, video.fileName, video.key, options.local)
+          : await this.ensureUploaded(store, video.fileId, video.key);
         if (options.checkPublic !== false) {
           await this.assertPublic(video.key);
         }
@@ -95,7 +101,7 @@ export class MonthUploadService {
             tenantId: video.tenantId,
             sourceFileId: video.fileId,
             status: PostStatus.PENDING,
-            sourceType: SourceType.DRIVE,
+            sourceType: { $in: [SourceType.DRIVE, SourceType.LOCAL] },
             scheduledAt: { $gte: from, $lt: to },
           },
           { $set: { sourceType: SourceType.R2, mediaKey: video.key } },
@@ -138,6 +144,25 @@ export class MonthUploadService {
     const body = Buffer.concat(chunks);
     if (expected > 0 && body.length !== expected) {
       throw new Error(`Downloaded ${body.length} bytes from Drive, expected ${expected}`);
+    }
+    await store.put(key, body, 'video/mp4');
+    const stored = await store.head(key);
+    if (stored?.size !== body.length) {
+      throw new Error(`R2 holds ${stored?.size ?? 0} bytes for ${key}, expected ${body.length}`);
+    }
+    return false;
+  }
+
+  /** Same as `ensureUploaded`, reading the file from this computer. A name found twice is refused, not guessed. */
+  private async ensureUploadedFromDisk(store: ObjectStore, fileName: string, key: string, local?: LocalIndex): Promise<boolean> {
+    const paths = local?.get(fileName.normalize('NFC')) ?? [];
+    if (paths.length !== 1 || !paths[0]) {
+      throw new Error(paths.length === 0 ? 'File not found under the local folder' : `File name is not unique locally: ${paths.join(', ')}`);
+    }
+    const body = await readFile(paths[0]);
+    const existing = await store.head(key);
+    if (existing?.size === body.length) {
+      return true;
     }
     await store.put(key, body, 'video/mp4');
     const stored = await store.head(key);

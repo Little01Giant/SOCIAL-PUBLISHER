@@ -5,7 +5,8 @@
  *   npm run schedule:import -- <schedule.csv> <descriptions.csv> --account=<accountId> --apply    writes
  *   ... --limit=1  --from=2026-12-06  --to=2026-12-26                                              narrow it
  *
- * Videos are matched to Google Drive files by name, in the tenant's Drive folder. Posts that are already
+ * Videos are matched by name to files under --local-root=<folder> (no Drive needed; the posts start as
+ * `local`, not yet on R2, and `npm run r2:upload` uploads them) or, without it, to the tenant's Drive folder. Posts that are already
  * published or being published are never touched. Re-running is safe.
  */
 import { readFile, writeFile } from 'node:fs/promises';
@@ -15,6 +16,7 @@ import { baseName, parseCsv, planImport, type PlannedReel } from '../modules/sch
 import { parseScheduledAt } from '../modules/schedule/schedule-date.js';
 import { PostStatus, SourceType } from '../modules/queue/schemas/post.schema.js';
 import { GoogleDriveService, type DriveVideo } from '../modules/sources/google-drive.service.js';
+import { indexLocalVideos, localFileId } from '../modules/storage/local-videos.js';
 import { config, connect, log, parseArgs, run } from './common.js';
 
 const PREVIEW_FILE = 'schedule-import-preview.json';
@@ -56,7 +58,8 @@ await run(async () => {
     throw new Error(`Account ${accountId} not found`);
   }
   const tenant = await tenants.findById(account.tenantId).lean();
-  if (!tenant?.driveFolderId) {
+  const localRoot = typeof flags.get('local-root') === 'string' ? String(flags.get('local-root')) : null;
+  if (!localRoot && !tenant?.driveFolderId) {
     throw new Error(`Tenant ${tenant?.slug ?? '?'} has no driveFolderId (set it with npm run account:add -- --drive-folder-id=...)`);
   }
 
@@ -65,10 +68,16 @@ await run(async () => {
   log(`CSV: ${plan.reels.length} future, ${plan.past} past; chosen ${wanted.length}`);
   plan.problems.slice(0, 10).forEach((problem) => log(`  ! ${problem}`));
 
-  const files = await new GoogleDriveService(config()).listDriveVideos(tenant.driveFolderId);
+  let files: DriveVideo[];
+  if (localRoot) {
+    const index = await indexLocalVideos(localRoot);
+    files = [...index.entries()].flatMap(([name, paths]) => paths.map(() => ({ id: localFileId(name), name, size: 0, createdTime: '' })));
+  } else {
+    files = await new GoogleDriveService(config()).listDriveVideos(tenant?.driveFolderId ?? '');
+  }
   const { items, missing } = match(wanted, files);
   if (missing.length > 0) {
-    log(`Drive дээр олдоогүй: ${missing.length} (эхний 10: ${missing.slice(0, 10).join(', ')})`);
+    log(`${localRoot ? 'Локал фолдер' : 'Drive'} дээр олдоогүй: ${missing.length} (эхний 10: ${missing.slice(0, 10).join(', ')})`);
   }
   await writeFile(PREVIEW_FILE, JSON.stringify(items, null, 2), 'utf8');
   log(`${items.length} post(s) ready; preview written to ${PREVIEW_FILE}`);
@@ -98,7 +107,7 @@ await run(async () => {
             tenantId: account.tenantId,
             accountId: account._id,
             platform: account.platform,
-            sourceType: SourceType.DRIVE,
+            sourceType: localRoot ? SourceType.LOCAL : SourceType.DRIVE,
             sourceFileId: item.driveFileId,
           },
         },

@@ -14,6 +14,8 @@ export enum PostStatus {
 export enum SourceType {
   DRIVE = 'drive',
   R2 = 'r2',
+  /** The video is only on the owner's computer and not uploaded yet. The queue never publishes these. */
+  LOCAL = 'local',
 }
 
 /** One video scheduled to one account. The same file can go to many accounts, but only once to each. */

@@ -30,6 +30,14 @@
    ```
    Эсвэл cron: `POST /api/cron/cleanup` (`CLEANUP_ENABLED=true` үед л устгана, үгүй бол тайлагнана). Нийтлэгдээгүй пост нэг л байвал тэр файл үлдэнэ. Одоогийн сарын эхнээс хойшхи огноо өгвөл татгалзана. Түлхүүрийн хэлбэрт таарахгүй объектод (жишээ нь `attractions/`) хэзээ ч хүрэхгүй.
 
+### Drive-гүйгээр, локал фолдероос
+```bash
+npm run schedule:import -- <schedule.csv> <descriptions.csv> --account=<id> --local-root=D:\Files\GoAylal --apply   # пост `local` төлөвтэй үүснэ, нийтлэгдэхгүй
+npm run r2:upload -- --month=2027-01 --local-root=D:\Files\GoAylal --apply                                      # R2 руу оруулаад пост R2 болно
+npm run r2:status -- --local-root=D:\Files\GoAylal                                                              # сар бүр: оруулсан / оруулаагүй / R2-оос алга / товлогдоогүй
+```
+`local` төлөвтэй пост R2 руу орох хүртэл **хэзээ ч нийтлэгдэхгүй**. Файлын нэр давхардсан эсвэл олдохгүй бол алгасч, шалтгааныг хэлнэ.
+
 ## Ажиллуулах
 ```bash
 cp .env.example .env     # MONGODB_URI, MASTER_KEY, CRON_SECRET бөглө

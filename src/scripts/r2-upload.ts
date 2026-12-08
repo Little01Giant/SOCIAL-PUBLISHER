@@ -5,6 +5,7 @@
  *   npm run r2:upload                                 dry run for NEXT month: what would be uploaded
  *   npm run r2:upload -- --apply                      upload next month's videos
  *   npm run r2:upload -- --month=2027-01 --tenant=goaylal --apply
+ *   ... --local-root=D:\Files\GoAylal               videos come from this folder (posts imported with --local-root)
  *   ... --no-public-check                             skip the check that the public URL answers
  *
  * Needs the R2_* settings, R2_PUBLIC_BASE_URL and the Google settings in .env. A post is switched to R2
@@ -13,6 +14,7 @@
 import type { ConfigService } from '@nestjs/config';
 import { monthOf, nextMonth } from '../common/utils/month.js';
 import { GoogleDriveService } from '../modules/sources/google-drive.service.js';
+import { indexLocalVideos } from '../modules/storage/local-videos.js';
 import { MonthUploadService } from '../modules/storage/month-upload.service.js';
 import { ObjectStoreProvider } from '../modules/storage/object-store.provider.js';
 import { config, connect, log, parseArgs, run } from './common.js';
@@ -31,6 +33,7 @@ await run(async () => {
     apply,
     ...(tenantSlug ? { tenantSlug } : {}),
     checkPublic: flags.get('no-public-check') !== true,
+    ...(typeof flags.get('local-root') === 'string' ? { local: await indexLocalVideos(String(flags.get('local-root'))) } : {}),
   });
 
   log(`${report.dryRun ? 'DRY RUN. ' : ''}month ${report.month}: ${report.videos} video(s)`);

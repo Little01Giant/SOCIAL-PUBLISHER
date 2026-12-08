@@ -14,6 +14,9 @@ export class MediaUrlService {
   constructor(private readonly config: ConfigService) {}
 
   urlFor(source: MediaSource): string {
+    if (source.sourceType === SourceType.LOCAL) {
+      throw new Error(`Video ${source.sourceFileId} is not uploaded yet (run npm run r2:upload)`);
+    }
     if (source.sourceType === SourceType.R2) {
       if (!source.mediaKey) {
         throw new Error(`Post for ${source.sourceFileId} is on R2 but has no mediaKey`);
