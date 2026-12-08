@@ -1,0 +1,40 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { SecretBoxService } from '../../common/crypto/secret-box.service.js';
+import { Account, type AccountDocument, type Platform } from './schemas/account.schema.js';
+
+export interface CreateAccountInput {
+  readonly tenantId: Types.ObjectId;
+  readonly platform: Platform;
+  readonly externalId: string;
+  readonly displayName: string;
+  /** Plain token or JSON of credentials; stored encrypted only. */
+  readonly credentials: string;
+  readonly tokenExpiresAt?: Date;
+}
+
+@Injectable()
+export class AccountsService {
+  constructor(
+    @InjectModel(Account.name) private readonly accounts: Model<AccountDocument>,
+    private readonly secrets: SecretBoxService,
+  ) {}
+
+  async create(input: CreateAccountInput): Promise<AccountDocument> {
+    const { credentials, ...rest } = input;
+    const created = await this.accounts.create({ ...rest, encryptedCredentials: this.secrets.encrypt(credentials) });
+    // `select: false` only applies to queries; drop the ciphertext from the returned object as well.
+    created.set('encryptedCredentials', undefined);
+    return created;
+  }
+
+  /** The only place credentials are decrypted. Call it at the moment of publishing, never log the result. */
+  async getCredentials(accountId: Types.ObjectId): Promise<string> {
+    const account = await this.accounts.findById(accountId).select('+encryptedCredentials').lean();
+    if (!account) {
+      throw new NotFoundException('Account not found');
+    }
+    return this.secrets.decrypt(account.encryptedCredentials);
+  }
+}
