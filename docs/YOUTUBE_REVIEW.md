@@ -130,3 +130,30 @@ Audit батлагдсаны дараа YouTube Studio дээр API-аар ор�
 5. Баталгаажсаны дараа API audit/quota форм илгээх
 
 Эдгээрийн алийг нь ч хүлээж 12/9-ийн Instagram, Facebook, Threads-ийн эхлэлд саад болохгүй. YouTube-ийг audit дуусах хүртэл автомат нийтлэлд холбохгүй байх нь зүйтэй.
+
+---
+
+## 4. Demo бичлэгийн дэлгэц, ярианы бичвэр (3–4 минут)
+
+Бэлтгэл:
+- Дэлгэцийн бичлэгийн програм (OBS эсвэл Win+G).
+- Терминал нээ, `cd D:\Projects\SOCIAL-PUBLISHER`.
+- Эхлэхээс өмнө https://myaccount.google.com/permissions дээр "GoAylal Publisher"-ийн хандалтыг устга (consent дэлгэц дахин гарахын тулд).
+- Богино бичлэг бэлд (жишээ нь `D:\Files\GoAylal\Reels\city_pairs\chat\zagvar6_chat_danang_vs_shanghai.mp4`).
+- Бичлэг хийх үед Google Cloud дэлгэцэд client secret, терминалд токен харагдахгүй байхыг шалга.
+
+| # | Дэлгэц | Яриа (англиар) |
+|---|--------|----------------|
+| 1 | Google Cloud → Google Auth platform → Branding (app name, домэйн, privacy/terms холбоос) | "This is GoAylal Publisher, an internal tool of GoAylal, a Mongolian travel company. It publishes our own short travel videos to our own YouTube channel." |
+| 2 | Data Access хуудас (хоёр scope) | "We request two scopes: youtube.upload, to upload our videos, and youtube.readonly, to read back the status of the videos we uploaded." |
+| 3 | Терминал: `npm.cmd run youtube:auth -- "<client.json>" --demo` → холбоосыг хөтөч дээр нээх → consent дэлгэц (app нэр, хоёр эрх, хаягийн мөрөнд client_id) → Allow | "The channel owner signs in once and grants access. The consent screen shows the app name and the two permissions." |
+| 4 | Терминалд `Channel: Go Aylal (id ...)` ба "Authorization succeeded" | "The app confirms which channel it is connected to. The token is stored encrypted and is never shown." |
+| 5 | Терминал: `npm.cmd run youtube:demo -- "<video.mp4>"` | "Now the app uploads a video to this channel using videos.insert. The video is private." |
+| 6 | Терминалын гаралт (Video id, Studio холбоос) → YouTube Studio дээр тэр бичлэгийг нээх (private) | "The video appears in YouTube Studio on our channel as private. The app then reads its status with videos.list." |
+| 7 | https://www.goaylal.mn/privacy → 7-р хэсэг "YouTube API үйлчилгээ" | "Our privacy policy describes the use of YouTube API Services and links to the YouTube Terms of Service and the Google Privacy Policy." |
+| 8 | https://myaccount.google.com/permissions → GoAylal Publisher → Delete all connections | "The owner can revoke access at any time from the Google account settings. We only act on our own channel and do not collect other users' data." |
+
+Дууссаны дараа:
+1. YouTube Studio дээр demo бичлэгийг (`GoAylal Publisher demo (private)`) устга.
+2. Дэлгэцийн бичлэгийг YouTube-д **Unlisted**-ээр байршуул, холбоосыг Verification Center-ийн формд оруул.
+3. 8-р алхмаас хойш системд YouTube хандалт алга болно. Дараа нь `youtube:auth -- <client.json> --tenant=goaylal` ажиллуулж шинэ токен ав (аль хэдийн нэмэгдсэн хаяг байвал алдаа гарна: өмнөхийг эхлээд устгах эсвэл токеныг шинэчлэх шаардлагатай; надад хэлээрэй).

@@ -3,6 +3,7 @@
  *
  *   npm run youtube:auth -- <client_secret.json> [--tenant=goaylal]
  *
+ * With --demo it only shows the consent flow and the channel name (nothing is printed or stored), for screen recordings.
  * With --tenant the channel is added to the tenant straight away (credentials stored encrypted, nothing printed).
  *
  * The client file is the "Desktop app" OAuth client downloaded from Google Cloud. Nothing is stored;
@@ -86,7 +87,9 @@ const channel = ((await channels.json().catch(() => ({}))) as { items?: { id: st
 console.log(`\nChannel: ${channel ? `${channel.snippet?.title ?? '?'} (id ${channel.id})` : 'not readable (check that the YouTube Data API is enabled)'}`);
 const credentials = JSON.stringify({ clientId: client.client_id, clientSecret: client.client_secret, refreshToken: body.refresh_token });
 const tenantSlug = flags.get('tenant');
-if (typeof tenantSlug === 'string') {
+if (flags.get('demo') === true) {
+  console.log('\nAuthorization succeeded. A refresh token was received (not shown, not stored) in demo mode.');
+} else if (typeof tenantSlug === 'string') {
   if (!channel) {
     throw new Error('No channel was returned, so nothing was added. Enable the YouTube Data API and try again.');
   }
