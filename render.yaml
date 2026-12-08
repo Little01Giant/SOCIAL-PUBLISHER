@@ -1,0 +1,35 @@
+# Render Blueprint. Secrets are NOT here: Render asks for every `sync: false` value when the service is created.
+services:
+  - type: web
+    name: social-publisher
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: PUBLISH_ENABLED
+        value: "false"   # turn on only at the cutover
+      - key: CLEANUP_ENABLED
+        value: "false"
+      - key: FACEBOOK_SCHEDULE_DAYS
+        value: "25"
+      - key: MONGODB_URI
+        sync: false
+      - key: MASTER_KEY
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
