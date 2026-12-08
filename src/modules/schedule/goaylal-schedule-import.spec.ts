@@ -30,3 +30,19 @@ describe('schedule import', () => {
     expect(plan.reels[0]?.caption).toContain('from fallback');
   });
 });
+
+describe('planHymdImport', () => {
+  it('keeps the final caption but caps hashtags at five and skips past rows', async () => {
+    const { planHymdImport } = await import('./goaylal-schedule-import.js');
+    const caption = 'https://hymd.mn/\nPRIUS\n#A #B #C #D #E #F #G';
+    const plan = planHymdImport(
+      [
+        { date: '2099-01-01', time_UB: '09:00', file: 'x.mp4', caption },
+        { date: '2000-01-01', time_UB: '09:00', file: 'old.mp4', caption },
+      ],
+      new Date('2026-12-08T00:00:00Z'),
+    );
+    expect(plan.past).toBe(1);
+    expect(plan.reels).toEqual([{ fileName: 'x.mp4', caption: 'https://hymd.mn/\nPRIUS\n#A #B #C #D #E', scheduledAt: '2099-01-01T09:00' }]);
+  });
+});

@@ -143,3 +143,42 @@ export function planImport(
   }
   return { reels, past, problems };
 }
+
+/** Instagram allows at most five hashtags: keeps the first five and drops the rest. */
+export function capHashtags(caption: string, max = MAX_HASHTAGS): string {
+  let seen = 0;
+  return caption
+    .replace(/[ ]?#[\p{L}\p{M}\p{N}_]+/gu, (tag) => (++seen <= max ? tag : ''))
+    .replace(/[ \t]+$/gm, '')
+    .trimEnd();
+}
+
+/**
+ * hymd.mn schedule (`date,time_UB,file,caption`): the caption is already final, so only the hashtag count is capped.
+ * Rows in the past or without a file are skipped like in {@link planImport}.
+ */
+export function planHymdImport(schedule: Record<string, string>[], now: Date): ImportPlan {
+  const reels: PlannedReel[] = [];
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  let past = 0;
+  for (const row of schedule) {
+    const fileName = baseName(row['file'] ?? '');
+    const scheduledAt = `${row['date'] ?? ''}T${row['time_UB'] ?? ''}`;
+    const time = Date.parse(`${scheduledAt}:00+08:00`);
+    const caption = capHashtags((row['caption'] ?? '').replace(/\r\n/g, '\n').trim());
+    if (!fileName || Number.isNaN(time)) {
+      problems.push(`Буруу мөр: ${fileName || '(файлгүй)'} ${scheduledAt}`);
+    } else if (time <= now.getTime()) {
+      past += 1;
+    } else if (!caption) {
+      problems.push(`Caption алга: ${fileName}`);
+    } else if (seen.has(fileName)) {
+      problems.push(`Файл хоёр удаа товлогдсон: ${fileName}`);
+    } else {
+      seen.add(fileName);
+      reels.push({ fileName, caption, scheduledAt });
+    }
+  }
+  return { reels, past, problems };
+}

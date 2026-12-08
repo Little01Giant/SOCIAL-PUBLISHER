@@ -12,7 +12,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { isDuplicateKeyError } from '../common/utils/is-duplicate-key-error.js';
-import { baseName, parseCsv, planImport, type PlannedReel } from '../modules/schedule/goaylal-schedule-import.js';
+import { baseName, parseCsv, planHymdImport, planImport, type PlannedReel } from '../modules/schedule/goaylal-schedule-import.js';
 import { parseScheduledAt } from '../modules/schedule/schedule-date.js';
 import { PostStatus, SourceType } from '../modules/queue/schemas/post.schema.js';
 import { GoogleDriveService, type DriveVideo } from '../modules/sources/google-drive.service.js';
@@ -44,7 +44,7 @@ await run(async () => {
   const { flags, positional } = parseArgs(process.argv.slice(2));
   const [schedulePath, descriptionsPath] = positional;
   const accountId = flags.get('account');
-  if (!schedulePath || !descriptionsPath || typeof accountId !== 'string' || !mongoose.isValidObjectId(accountId)) {
+  if (!schedulePath || (!descriptionsPath && flags.get('format') !== 'hymd') || typeof accountId !== 'string' || !mongoose.isValidObjectId(accountId)) {
     throw new Error('Usage: npm run schedule:import -- <schedule.csv> <descriptions.csv> --account=<accountId> [--apply]');
   }
   const apply = flags.get('apply') === true;
@@ -63,7 +63,12 @@ await run(async () => {
     throw new Error(`Tenant ${tenant?.slug ?? '?'} has no driveFolderId (set it with npm run account:add -- --drive-folder-id=...)`);
   }
 
-  const plan = planImport(parseCsv(await readFile(schedulePath, 'utf8')), parseCsv(await readFile(descriptionsPath, 'utf8')), new Date());
+  const scheduleRows = parseCsv(await readFile(schedulePath, 'utf8'));
+  // --format=hymd: date,time_UB,file,caption (the caption is final, no descriptions CSV); default: GoAylal posting-schedule CSV.
+  const plan =
+    flags.get('format') === 'hymd'
+      ? planHymdImport(scheduleRows, new Date())
+      : planImport(scheduleRows, parseCsv(await readFile(descriptionsPath ?? schedulePath, 'utf8')), new Date());
   const wanted = plan.reels.filter((reel) => reel.scheduledAt >= from && reel.scheduledAt <= to).slice(0, limit);
   log(`CSV: ${plan.reels.length} future, ${plan.past} past; chosen ${wanted.length}`);
   plan.problems.slice(0, 10).forEach((problem) => log(`  ! ${problem}`));

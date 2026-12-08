@@ -15,13 +15,15 @@ function split(caption: string): { body: string; link: string } {
   return { body, link };
 }
 
-/** Threads allows 500 characters. The link goes last so the cut never removes it. */
+/** Threads allows 500 characters. The link goes last so the cut never removes it; a too-long hashtag line is dropped whole. */
 export function forThreads(caption: string, max = 480): string {
   const { body, link } = split(caption);
-  if (!link) {
-    return truncate(body, max);
-  }
-  return `${truncate(body, max - [...link].length - 2)}\n\n${link}`;
+  const budget = link ? max - [...link].length - 2 : max;
+  const lines = body.split("\n");
+  const onlyTags = /^\s*(#\S+\s*)+$/u.test(lines.at(-1) ?? '');
+  const shortened = onlyTags ? lines.slice(0, -1).join("\n").trimEnd() : body;
+  const text = [...body].length <= budget ? body : truncate(shortened, budget);
+  return link ? `${text}\n\n${link}` : text;
 }
 
 /** The first real line is the title (max 100 characters with the tag); angle brackets are not allowed by YouTube. */

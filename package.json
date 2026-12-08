@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "account:add": "node dist/scripts/add-account.js",
+    "threads:add": "node dist/scripts/add-threads.js",
     "migrate:old": "node dist/scripts/migrate-from-old.js",
     "schedule:import": "node dist/scripts/import-schedule.js",
     "youtube:demo": "node dist/scripts/youtube-demo.js",
