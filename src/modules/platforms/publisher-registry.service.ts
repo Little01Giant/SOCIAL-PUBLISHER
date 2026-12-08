@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { Platform } from '../tenants/schemas/account.schema.js';
 import { FacebookPublisherService } from './facebook/facebook-publisher.service.js';
+import { ThreadsPublisherService } from './threads/threads-publisher.service.js';
+import { TiktokPublisherService } from './tiktok/tiktok-publisher.service.js';
+import { YoutubePublisherService } from './youtube/youtube-publisher.service.js';
 import { InstagramPublisherService } from './instagram/instagram-publisher.service.js';
 import type { PlatformPublisher } from './platform-publisher.js';
 
@@ -9,11 +12,14 @@ import type { PlatformPublisher } from './platform-publisher.js';
 export class PublisherRegistry {
   private readonly publishers: ReadonlyMap<Platform, PlatformPublisher>;
 
-  constructor(instagram: InstagramPublisherService, facebook: FacebookPublisherService) {
-    this.publishers = new Map<Platform, PlatformPublisher>([
-      [instagram.platform, instagram],
-      [facebook.platform, facebook],
-    ]);
+  constructor(
+    instagram: InstagramPublisherService,
+    facebook: FacebookPublisherService,
+    threads: ThreadsPublisherService,
+    youtube: YoutubePublisherService,
+    tiktok: TiktokPublisherService,
+  ) {
+    this.publishers = new Map<Platform, PlatformPublisher>([instagram, facebook, threads, youtube, tiktok].map((publisher) => [publisher.platform, publisher]));
   }
 
   /** Lead time per platform; platforms without a publisher yet count as 0 so their jobs still fail visibly. */

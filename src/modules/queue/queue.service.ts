@@ -158,6 +158,7 @@ export class QueueService {
         await this.holdLock(job, { containerId });
       },
       renewLock: () => this.holdLock(job),
+      saveCredentials: (credentials) => this.accounts.updateCredentials(job.accountId, credentials),
     };
   }
 

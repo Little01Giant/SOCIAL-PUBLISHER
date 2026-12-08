@@ -55,3 +55,13 @@
 
 ## 9. Бөглөсний дараа
 Файлаа хадгалаад "бэлэн" гэж бич. Би дараах зүйлийг хийнэ: `.env` үүсгэх -> `account:add` -> `migrate:old` dry-run -> `r2:upload` dry-run -> Render deploy -> нэг пост шалгах.
+
+## Threads, YouTube Shorts, TikTok
+
+Add each as an account (credentials are encrypted in the DB):
+
+- **Threads**: `ACCOUNT_TOKEN='{"accessToken":"<long-lived token>"}'`, `--external-id=<threads user id>`. The token is renewed automatically after 30 days.
+- **YouTube**: `ACCOUNT_TOKEN='{"clientId":"..","clientSecret":"..","refreshToken":".."}'`, `--external-id=<channel id>`. Uploads are `private` + `publishAt` until the Google project passes the API audit; quota (~6 uploads/day by default) needs an increase for several sites.
+- **TikTok**: `ACCOUNT_TOKEN='{"clientKey":"..","clientSecret":"..","refreshToken":".."}'`, `--external-id=<open_id>`. Posts are `SELF_ONLY` until TikTok audits the app; then set `TIKTOK_PRIVACY_LEVEL=PUBLIC_TO_EVERYONE`. The rotated refresh token is saved automatically.
+
+None of these three has been exercised against the real APIs yet; test with one post per platform before importing a full schedule.

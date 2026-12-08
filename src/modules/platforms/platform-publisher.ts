@@ -26,6 +26,8 @@ export interface PublishContext {
   rememberContainer(containerId: string): Promise<void>;
   /** Renews the worker's lock during a long wait (throws if the lock was lost). */
   renewLock(): Promise<void>;
+  /** Stores new credentials (a refreshed token) encrypted on the account, so the next attempt uses them. */
+  saveCredentials(credentials: string): Promise<void>;
 }
 
 /** One social network. The queue knows nothing about a network beyond this interface. */

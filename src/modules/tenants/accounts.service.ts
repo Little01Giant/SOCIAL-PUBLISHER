@@ -42,6 +42,14 @@ export class AccountsService {
     };
   }
 
+  /** Replaces the stored credentials, e.g. after a platform rotated a refresh token. Stored encrypted only. */
+  async updateCredentials(accountId: Types.ObjectId, credentials: string): Promise<void> {
+    const result = await this.accounts.updateOne({ _id: accountId }, { $set: { encryptedCredentials: this.secrets.encrypt(credentials) } });
+    if (result.matchedCount === 0) {
+      throw new NotFoundException('Account not found');
+    }
+  }
+
   /** Decrypts credentials. Call it at the moment of publishing, never log the result. */
   async getCredentials(accountId: Types.ObjectId): Promise<string> {
     const account = await this.accounts.findById(accountId).select('+encryptedCredentials').lean();

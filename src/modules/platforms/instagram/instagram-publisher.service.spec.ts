@@ -17,6 +17,7 @@ function makeContext(overrides: Partial<PublishContext> = {}): PublishContext & 
     retryCount: 0,
     previousError: undefined,
     rememberContainer: async (id) => void state.remembered.push(id),
+    saveCredentials: async () => undefined,
     renewLock: async () => void (state.renewed += 1),
     ...overrides,
     get remembered() {
