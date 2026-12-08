@@ -8,3 +8,4 @@ config.env
 token.json
 *.log
 .DS_Store
+*.tsbuildinfo
