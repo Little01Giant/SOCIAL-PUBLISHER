@@ -26,7 +26,8 @@ await run(async () => {
       log('R2 тохиргоо дутуу тул bucket-ийг шалгасангүй (зөвхөн өгөгдлийн сангаар).');
     }
   }
-  const local = typeof flags.get('local-root') === 'string' ? await indexLocalVideos(String(flags.get('local-root'))) : undefined;
+  const root = typeof flags.get('local-root') === 'string' ? String(flags.get('local-root')) : process.env.LOCAL_VIDEO_ROOT;
+  const local = root ? await indexLocalVideos(root) : undefined;
   const tenantSlug = typeof flags.get('tenant') === 'string' ? String(flags.get('tenant')) : undefined;
   const report = await new UploadStatusService(posts, tenants).run({
     ...(tenantSlug ? { tenantSlug } : {}),

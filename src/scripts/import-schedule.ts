@@ -58,7 +58,7 @@ await run(async () => {
     throw new Error(`Account ${accountId} not found`);
   }
   const tenant = await tenants.findById(account.tenantId).lean();
-  const localRoot = typeof flags.get('local-root') === 'string' ? String(flags.get('local-root')) : null;
+  const localRoot = typeof flags.get('local-root') === 'string' ? String(flags.get('local-root')) : (process.env.LOCAL_VIDEO_ROOT ?? null);
   if (!localRoot && !tenant?.driveFolderId) {
     throw new Error(`Tenant ${tenant?.slug ?? '?'} has no driveFolderId (set it with npm run account:add -- --drive-folder-id=...)`);
   }

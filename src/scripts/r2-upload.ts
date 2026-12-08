@@ -24,6 +24,7 @@ await run(async () => {
   const month = typeof flags.get('month') === 'string' ? String(flags.get('month')) : nextMonth(monthOf(new Date()));
   const tenantSlug = typeof flags.get('tenant') === 'string' ? String(flags.get('tenant')) : undefined;
   const apply = flags.get('apply') === true;
+  const localRoot = typeof flags.get('local-root') === 'string' ? String(flags.get('local-root')) : process.env.LOCAL_VIDEO_ROOT;
 
   const { posts, tenants } = await connect();
   const settings: ConfigService = config();
@@ -33,7 +34,7 @@ await run(async () => {
     apply,
     ...(tenantSlug ? { tenantSlug } : {}),
     checkPublic: flags.get('no-public-check') !== true,
-    ...(typeof flags.get('local-root') === 'string' ? { local: await indexLocalVideos(String(flags.get('local-root'))) } : {}),
+    ...(localRoot ? { local: await indexLocalVideos(localRoot) } : {}),
   });
 
   log(`${report.dryRun ? 'DRY RUN. ' : ''}month ${report.month}: ${report.videos} video(s)`);
