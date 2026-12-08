@@ -1,0 +1,23 @@
+import { Injectable } from '@nestjs/common';
+import type { Platform } from '../tenants/schemas/account.schema.js';
+import { InstagramPublisherService } from './instagram/instagram-publisher.service.js';
+import type { PlatformPublisher } from './platform-publisher.js';
+
+/** Finds the publisher for a platform. Adding a network = one publisher class + one line here. */
+@Injectable()
+export class PublisherRegistry {
+  private readonly publishers: ReadonlyMap<Platform, PlatformPublisher>;
+
+  constructor(instagram: InstagramPublisherService) {
+    this.publishers = new Map<Platform, PlatformPublisher>([[instagram.platform, instagram]]);
+  }
+
+  /** Throws for a platform with no publisher yet, so its jobs fail visibly instead of being skipped. */
+  get(platform: Platform): PlatformPublisher {
+    const publisher = this.publishers.get(platform);
+    if (!publisher) {
+      throw new Error(`No publisher for platform "${platform}" yet`);
+    }
+    return publisher;
+  }
+}

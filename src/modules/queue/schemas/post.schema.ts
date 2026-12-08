@@ -11,6 +11,11 @@ export enum PostStatus {
   FAILED = 'failed',
 }
 
+export enum SourceType {
+  DRIVE = 'drive',
+  R2 = 'r2',
+}
+
 /** One video scheduled to one account. The same file can go to many accounts, but only once to each. */
 @Schema({ timestamps: true, collection: 'posts' })
 export class Post {
@@ -24,7 +29,11 @@ export class Post {
   @Prop({ type: String, required: true, enum: Platform, index: true })
   platform: Platform;
 
-  /** Drive file id, or the R2 key (`<tenantSlug>/…`). */
+  /** Where the video lives. Drive until R2 is set up; R2 keys are `<tenantSlug>/…`. */
+  @Prop({ type: String, required: true, enum: SourceType, default: SourceType.DRIVE })
+  sourceType: SourceType;
+
+  /** Drive file id, or the R2 key. */
   @Prop({ type: String, required: true })
   sourceFileId: string;
 

@@ -21,6 +21,10 @@ export class Tenant {
   @Prop({ type: String, required: true, enum: TenantStatus, default: TenantStatus.ACTIVE })
   status: TenantStatus;
 
+  /** Google Drive folder with this tenant's videos (until the move to R2). */
+  @Prop({ type: String })
+  driveFolderId?: string;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

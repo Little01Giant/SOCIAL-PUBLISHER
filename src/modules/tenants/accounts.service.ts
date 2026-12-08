@@ -29,7 +29,20 @@ export class AccountsService {
     return created;
   }
 
-  /** The only place credentials are decrypted. Call it at the moment of publishing, never log the result. */
+  /** What the queue needs to publish: the account's platform id and its decrypted credentials. */
+  async getPublishingAccount(accountId: Types.ObjectId): Promise<{ platform: Platform; externalId: string; credentials: string }> {
+    const account = await this.accounts.findById(accountId).select('+encryptedCredentials').lean();
+    if (!account) {
+      throw new NotFoundException('Account not found');
+    }
+    return {
+      platform: account.platform,
+      externalId: account.externalId,
+      credentials: this.secrets.decrypt(account.encryptedCredentials),
+    };
+  }
+
+  /** Decrypts credentials. Call it at the moment of publishing, never log the result. */
   async getCredentials(accountId: Types.ObjectId): Promise<string> {
     const account = await this.accounts.findById(accountId).select('+encryptedCredentials').lean();
     if (!account) {
