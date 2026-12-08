@@ -11,6 +11,8 @@
 4. Cron-оо `POST /api/cron/publish` руу заана. `PUBLISH_ENABLED=false` үед зөвхөн "хэдэн пост цаг болсныг" хэлнэ.
 5. Шалгаад `PUBLISH_ENABLED=true`. Дараагийн нийтлэх цагт **нэг л пост** гарсныг шалгана.
 
+**Facebook Page** (Instagram-тай адил): `ACCOUNT_TOKEN=<Page token> npm run account:add -- --tenant=goaylal --platform=facebook --external-id=<Page id> --display-name="GoAylal FB"`. Meta-д зөвхөн гарын үсэгтэй R2 холбоос өгнө, Facebook өөрөө татна. Meta дээр API-аар аль хэдийн товлогдсон постууд (12/27 хүртэл) давхцахгүйн тулд FB аккаунтын импортод `--from=2026-12-28` өгнө.
+
 Хуваарь оруулах: `npm run schedule:import -- <schedule.csv> <descriptions.csv> --account=<accountId> [--apply]`.
 
 ## Бичлэгийн хадгалалт: Cloudflare R2, сар сараар

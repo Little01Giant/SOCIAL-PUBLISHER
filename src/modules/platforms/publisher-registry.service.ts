@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Platform } from '../tenants/schemas/account.schema.js';
+import { FacebookPublisherService } from './facebook/facebook-publisher.service.js';
 import { InstagramPublisherService } from './instagram/instagram-publisher.service.js';
 import type { PlatformPublisher } from './platform-publisher.js';
 
@@ -8,8 +9,11 @@ import type { PlatformPublisher } from './platform-publisher.js';
 export class PublisherRegistry {
   private readonly publishers: ReadonlyMap<Platform, PlatformPublisher>;
 
-  constructor(instagram: InstagramPublisherService) {
-    this.publishers = new Map<Platform, PlatformPublisher>([[instagram.platform, instagram]]);
+  constructor(instagram: InstagramPublisherService, facebook: FacebookPublisherService) {
+    this.publishers = new Map<Platform, PlatformPublisher>([
+      [instagram.platform, instagram],
+      [facebook.platform, facebook],
+    ]);
   }
 
   /** Throws for a platform with no publisher yet, so its jobs fail visibly instead of being skipped. */
