@@ -7,6 +7,8 @@ export type PostDocument = Post & Document;
 export enum PostStatus {
   PENDING = 'pending',
   PROCESSING = 'processing',
+  /** Handed to the platform's own scheduler (Facebook); it publishes at `scheduledAt` without us. */
+  SCHEDULED = 'scheduled',
   PUBLISHED = 'published',
   FAILED = 'failed',
 }

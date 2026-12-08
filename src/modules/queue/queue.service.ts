@@ -5,7 +5,7 @@ import type { PublishContext, PublishOutcome } from '../platforms/platform-publi
 import { PublisherRegistry } from '../platforms/publisher-registry.service.js';
 import { MediaUrlService } from '../sources/media-url.service.js';
 import { AccountsService } from '../tenants/accounts.service.js';
-import { MAX_RETRIES, STALE_LOCK_MS } from './queue.constants.js';
+import { CONFIRM_AFTER_MS, MAX_RETRIES, STALE_LOCK_MS } from './queue.constants.js';
 import { Post, PostStatus, SourceType, type PostDocument } from './schemas/post.schema.js';
 
 /** The worker lost its lock (another run took the job over), so it must not touch the job again. */
@@ -31,10 +31,27 @@ export class QueueService {
     private readonly mediaUrls: MediaUrlService,
   ) {}
 
+  /**
+   * Which pending posts the queue may take now. A platform with its own scheduler (Facebook) takes posts up to its
+   * lead time early; every other platform, including one without a publisher yet, only at the due time.
+   */
+  private dueFilter(now: Date): Record<string, unknown> {
+    const leads = this.publishers.leadTimes();
+    return {
+      status: PostStatus.PENDING,
+      sourceType: { $ne: SourceType.LOCAL },
+      retryCount: { $lt: MAX_RETRIES },
+      $or: [
+        ...leads.map(({ platform, leadTimeMs }) => ({ platform, scheduledAt: { $lte: new Date(now.getTime() + leadTimeMs) } })),
+        { platform: { $nin: leads.map((lead) => lead.platform) }, scheduledAt: { $lte: now } },
+      ],
+    };
+  }
+
   /** Read-only: what the next run would publish. Nothing is claimed, locked or sent. */
   async previewDue(now = new Date()): Promise<DuePostPreview[]> {
     const due = await this.posts
-      .find({ status: PostStatus.PENDING, sourceType: { $ne: SourceType.LOCAL }, scheduledAt: { $lte: now }, retryCount: { $lt: MAX_RETRIES } })
+      .find(this.dueFilter(now))
       .sort({ scheduledAt: 1 })
       .lean();
     return due.map((post) => ({
@@ -53,6 +70,7 @@ export class QueueService {
     }
     this.running = true;
     try {
+      await this.confirmScheduled();
       // Each job gets one attempt per run, so a failure is retried by a later trigger, not immediately.
       const attempted: Types.ObjectId[] = [];
       for (let job = await this.claimNext(attempted); job; job = await this.claimNext(attempted)) {
@@ -61,6 +79,29 @@ export class QueueService {
       }
     } finally {
       this.running = false;
+    }
+  }
+
+  /** Posts Facebook scheduled itself: once their time has passed, ask Facebook whether they went live. */
+  private async confirmScheduled(now = new Date()): Promise<void> {
+    const waiting = await this.posts
+      .find({ status: PostStatus.SCHEDULED, scheduledAt: { $lte: new Date(now.getTime() - CONFIRM_AFTER_MS) } })
+      .sort({ scheduledAt: 1 })
+      .limit(100);
+    for (const post of waiting) {
+      try {
+        const publisher = this.publishers.get(post.platform);
+        if (!publisher.confirmPublished || !post.externalId) {
+          continue;
+        }
+        const account = await this.accounts.getPublishingAccount(post.accountId);
+        if (await publisher.confirmPublished(account.credentials, post.externalId)) {
+          await this.posts.updateOne({ _id: post._id, status: PostStatus.SCHEDULED }, { $set: { status: PostStatus.PUBLISHED, publishedAt: post.scheduledAt } });
+          this.logger.log(`Confirmed ${post.fileName} (${post.platform}) went live`);
+        }
+      } catch (error) {
+        this.logger.warn(`Could not confirm ${post.fileName}: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
 
@@ -79,7 +120,7 @@ export class QueueService {
       return recovered;
     }
     return this.posts.findOneAndUpdate(
-      { _id: { $nin: exclude }, status: PostStatus.PENDING, sourceType: { $ne: SourceType.LOCAL }, scheduledAt: { $lte: now }, retryCount: { $lt: MAX_RETRIES } },
+      { _id: { $nin: exclude }, ...this.dueFilter(now) },
       { $set: { status: PostStatus.PROCESSING, lockedAt: now } },
       { returnDocument: 'after', sort: { scheduledAt: 1 } },
     );
@@ -106,6 +147,7 @@ export class QueueService {
       credentials: account.credentials,
       accountExternalId: account.externalId,
       videoUrl: await this.mediaUrls.urlFor(job),
+      scheduledAt: job.scheduledAt,
       caption: job.caption,
       fileName: job.fileName,
       containerId: job.containerId,
@@ -133,14 +175,20 @@ export class QueueService {
   }
 
   private async markPublished(job: PostDocument, outcome: PublishOutcome): Promise<void> {
+    const { scheduled, externalId } = outcome;
     await this.posts.updateOne(
       { _id: job._id, lockedAt: job.lockedAt },
       {
-        $set: { status: PostStatus.PUBLISHED, publishedAt: new Date(), lockedAt: null, ...outcome },
+        $set: {
+          status: scheduled ? PostStatus.SCHEDULED : PostStatus.PUBLISHED,
+          ...(scheduled ? {} : { publishedAt: new Date() }),
+          lockedAt: null,
+          ...(externalId ? { externalId } : {}),
+        },
         $unset: { errorMessage: 1 },
       },
     );
-    this.logger.log(`Published ${job.fileName} (${job.platform})${outcome.externalId ? ` as ${outcome.externalId}` : ''}`);
+    this.logger.log(`${scheduled ? 'Scheduled' : 'Published'} ${job.fileName} (${job.platform})${externalId ? ` as ${externalId}` : ''}`);
   }
 
   private async handleFailure(job: PostDocument, context: PublishContext | undefined, message: string): Promise<void> {

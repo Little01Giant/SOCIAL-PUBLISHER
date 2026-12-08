@@ -10,6 +10,7 @@ function makeContext(overrides: Partial<PublishContext> = {}): PublishContext & 
     credentials: JSON.stringify({ accessToken: TOKEN }),
     accountExternalId: 'page-1',
     videoUrl: 'https://signed.example.test/v.mp4?sig=1',
+    scheduledAt: new Date(Date.now() - 1000),
     caption: 'hello',
     fileName: 'v.mp4',
     containerId: undefined,
@@ -38,6 +39,41 @@ const publisher = (): FacebookPublisherService => {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+const inDays = (days: number): Date => new Date(Date.now() + days * 86_400_000);
+
+describe('FacebookPublisherService scheduling', () => {
+  it('lets Facebook schedule a post that is days away, and says so in the outcome', async () => {
+    const calls = mockMeta((url) => (url.endsWith('/videos') ? json({ id: 'vid-1' }) : json({ status: { video_status: 'ready' } })));
+    const when = inDays(20);
+
+    await expect(publisher().publish(makeContext({ scheduledAt: when }))).resolves.toEqual({ externalId: 'vid-1', scheduled: true });
+
+    const body = JSON.parse(String(calls.find((call) => call.url.endsWith('/page-1/videos'))?.init?.body));
+    expect(body).toMatchObject({ published: false, unpublished_content_type: 'SCHEDULED', scheduled_publish_time: Math.floor(when.getTime() / 1000) });
+  });
+
+  it('publishes at once when the time is less than 15 minutes away or already past', async () => {
+    const calls = mockMeta((url) => (url.endsWith('/videos') ? json({ id: 'vid-1' }) : json({ status: { video_status: 'ready' } })));
+
+    await expect(publisher().publish(makeContext({ scheduledAt: new Date(Date.now() + 5 * 60_000) }))).resolves.toEqual({ externalId: 'vid-1' });
+
+    const body = JSON.parse(String(calls.find((call) => call.url.endsWith('/videos'))?.init?.body));
+    expect(body.published).toBe(true);
+    expect(body.scheduled_publish_time).toBeUndefined();
+  });
+
+  it('takes posts 28 days ahead by default', () => {
+    expect(publisher().leadTimeMs).toBe(28 * 86_400_000);
+  });
+
+  it('confirmPublished is true only once Facebook says the post is published', async () => {
+    mockMeta(() => json({ published: true }));
+    await expect(publisher().confirmPublished(JSON.stringify({ accessToken: TOKEN }), 'vid')).resolves.toBe(true);
+    mockMeta(() => json({ published: false }));
+    await expect(publisher().confirmPublished(JSON.stringify({ accessToken: TOKEN }), 'vid')).resolves.toBe(false);
+  });
+});
 
 describe('FacebookPublisherService', () => {
   it('asks Facebook to download the video from the URL, remembers its id, waits until ready', async () => {

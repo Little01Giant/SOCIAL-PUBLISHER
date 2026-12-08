@@ -39,6 +39,8 @@ export function parseMetaCredentials(raw: string): string {
 @Injectable()
 export class InstagramPublisherService implements PlatformPublisher {
   readonly platform = Platform.INSTAGRAM;
+  /** Instagram's API cannot schedule Reels here, so the queue publishes at the due time. */
+  readonly leadTimeMs = 0;
   /** Public so tests can run without waiting. */
   pollIntervalMs = POLL_INTERVAL_MS;
 

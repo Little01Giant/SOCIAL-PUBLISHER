@@ -13,6 +13,15 @@
 
 **Facebook Page** (Instagram-тай адил): `ACCOUNT_TOKEN=<Page token> npm run account:add -- --tenant=goaylal --platform=facebook --external-id=<Page id> --display-name="GoAylal FB"`. Meta-д зөвхөн гарын үсэгтэй R2 холбоос өгнө, Facebook өөрөө татна. Meta дээр API-аар аль хэдийн товлогдсон постууд (12/27 хүртэл) давхцахгүйн тулд FB аккаунтын импортод `--from=2026-12-28` өгнө.
 
+## Хэрхэн нийтлэгдэх вэ (платформ бүр өөр)
+| Платформ | Яаж | Хэзээ манай систем авна |
+|---|---|---|
+| Instagram | Манай cron нийтлэх цаг болоход **шууд** нийтэлнэ | Цаг болоход |
+| Facebook | **Facebook-ийн өөрийн товлолт** (`scheduled_publish_time`). Серверийг унтраасан ч цагтаа гарна | Нийтлэх цагаас **28 хоногийн өмнөөс** (`FACEBOOK_SCHEDULE_DAYS`-аар өөрчилнө). Үүнээс ойрхон (<15 мин) бол шууд нийтэлнэ |
+
+Facebook дээр товлогдсон пост `scheduled` төлөвтэй болно. Цаг нь өнгөрсний 10 минутын дараа cron Facebook-оос "нийтлэгдсэн үү" гэж асууж `published` болгоно. Тэр хүртэл R2-ын файл устахгүй.
+Сарын төлөвлөгөөг оруулахад: `schedule:import` → `r2:upload` (одоогийн болон дараа сарыг хоёуланг) → cron. Facebook-ийн дараагийн 28 хоногийн пост өөрөө Meta дээр товлогдоно, Instagram-ынх цагтаа гарна.
+
 Хуваарь оруулах: `npm run schedule:import -- <schedule.csv> <descriptions.csv> --account=<accountId> [--apply]`.
 
 ## Бичлэгийн хадгалалт: Cloudflare R2, сар сараар

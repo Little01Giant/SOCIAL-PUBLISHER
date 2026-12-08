@@ -10,6 +10,7 @@ function makeContext(overrides: Partial<PublishContext> = {}): PublishContext & 
     credentials: JSON.stringify({ accessToken: TOKEN }),
     accountExternalId: 'ig-1',
     videoUrl: 'https://example.test/v.mp4',
+    scheduledAt: new Date(),
     caption: 'hello',
     fileName: 'v.mp4',
     containerId: undefined,

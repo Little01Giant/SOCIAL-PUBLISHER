@@ -30,15 +30,21 @@ function makePost(fileId: string, overrides: Record<string, unknown> = {}): Prom
 }
 
 /** A publisher whose behaviour a test controls; counts calls so double posting is visible. */
-function fakePublisher(behaviour: (context: PublishContext) => Promise<PublishOutcome>, recover?: () => Promise<PublishOutcome | null>) {
+function fakePublisher(
+  behaviour: (context: PublishContext) => Promise<PublishOutcome>,
+  recover?: () => Promise<PublishOutcome | null>,
+  extra: Partial<PlatformPublisher> = {},
+) {
   const calls: PublishContext[] = [];
   const publisher: PlatformPublisher = {
     platform: Platform.INSTAGRAM,
+    leadTimeMs: 0,
     publish: async (context) => {
       calls.push(context);
       return behaviour(context);
     },
     recover: recover ?? (async () => null),
+    ...extra,
   };
   return { publisher, calls };
 }
@@ -47,7 +53,10 @@ function makeQueue(publisher: PlatformPublisher): QueueService {
   const accounts = {
     getPublishingAccount: async () => ({ platform: Platform.INSTAGRAM, externalId: 'ig-1', credentials: '{"accessToken":"t"}' }),
   } as unknown as AccountsService;
-  const registry = { get: () => publisher } as unknown as PublisherRegistry;
+  const registry = {
+    get: () => publisher,
+    leadTimes: () => [{ platform: publisher.platform, leadTimeMs: publisher.leadTimeMs }],
+  } as unknown as PublisherRegistry;
   const urls = {
     urlFor: (source: { sourceType: SourceType; sourceFileId: string; mediaKey?: string }) =>
       source.sourceType === SourceType.R2 ? `https://r2.test/${source.mediaKey}` : `https://example.test/${source.sourceFileId}`,
@@ -92,6 +101,48 @@ describe('QueueService', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ videoUrl: 'https://example.test/due', accountExternalId: 'ig-1', caption: 'caption' });
     expect((await posts.findById(future._id).lean())?.status).toBe(PostStatus.PENDING);
+  });
+
+  it('hands a post to a platform with its own scheduler early, and marks it scheduled, not published', async () => {
+    const day = 86_400_000;
+    const soon = await makePost('soon', { scheduledAt: new Date(Date.now() + 10 * day) });
+    const far = await makePost('far', { scheduledAt: new Date(Date.now() + 40 * day) });
+    const { publisher, calls } = fakePublisher(async () => ({ externalId: 'fb-1', scheduled: true }), undefined, { leadTimeMs: 28 * day });
+
+    await makeQueue(publisher).processQueue();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.scheduledAt.getTime()).toBe(soon.scheduledAt.getTime());
+    expect(await posts.findById(soon._id).lean()).toMatchObject({ status: PostStatus.SCHEDULED, externalId: 'fb-1', lockedAt: null });
+    expect((await posts.findById(soon._id).lean())?.publishedAt).toBeUndefined();
+    expect((await posts.findById(far._id).lean())?.status).toBe(PostStatus.PENDING);
+  });
+
+  it('does not hand a future post to a platform that publishes instantly', async () => {
+    await makePost('later', { scheduledAt: new Date(Date.now() + 3 * 86_400_000) });
+    const { publisher, calls } = fakePublisher(async () => ({ externalId: 'x' }));
+
+    await makeQueue(publisher).processQueue();
+
+    expect(calls).toHaveLength(0);
+  });
+
+  it('marks a scheduled post published once the platform confirms it went live, not before', async () => {
+    const past = await makePost('gone-live', { status: PostStatus.SCHEDULED, externalId: 'fb-9', scheduledAt: new Date(Date.now() - 3_600_000) });
+    const recent = await makePost('about-to', { status: PostStatus.SCHEDULED, externalId: 'fb-10', scheduledAt: new Date(Date.now() - 60_000) });
+    const asked: string[] = [];
+    const { publisher } = fakePublisher(async () => ({}), undefined, {
+      confirmPublished: async (_credentials, id) => {
+        asked.push(id);
+        return true;
+      },
+    });
+
+    await makeQueue(publisher).processQueue();
+
+    expect(asked).toEqual(['fb-9']);
+    expect(await posts.findById(past._id).lean()).toMatchObject({ status: PostStatus.PUBLISHED });
+    expect((await posts.findById(recent._id).lean())?.status).toBe(PostStatus.SCHEDULED);
   });
 
   it('never publishes a video that is not uploaded to R2 yet, even when it is due', async () => {

@@ -16,6 +16,11 @@ export class PublisherRegistry {
     ]);
   }
 
+  /** Lead time per platform; platforms without a publisher yet count as 0 so their jobs still fail visibly. */
+  leadTimes(): { platform: Platform; leadTimeMs: number }[] {
+    return [...this.publishers.values()].map((publisher) => ({ platform: publisher.platform, leadTimeMs: publisher.leadTimeMs }));
+  }
+
   /** Throws for a platform with no publisher yet, so its jobs fail visibly instead of being skipped. */
   get(platform: Platform): PlatformPublisher {
     const publisher = this.publishers.get(platform);

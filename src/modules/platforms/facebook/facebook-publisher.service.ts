@@ -10,17 +10,24 @@ export const GRAPH_VIDEO_BASE = GRAPH_API_BASE.replace('https://graph.', 'https:
 export const POLL_INTERVAL_MS = 5000;
 /** Facebook can take a few minutes to process a video. */
 export const MAX_POLL_ATTEMPTS = 60;
+/** Facebook's scheduler reaches about 30 days ahead; 28 keeps a safe margin. Override with FACEBOOK_SCHEDULE_DAYS. */
+export const DEFAULT_SCHEDULE_DAYS = 28;
+/** Facebook refuses a schedule closer than ~10 minutes; anything nearer is published at once. */
+export const MIN_REMOTE_LEAD_MS = 15 * 60_000;
 
 type VideoStatus = 'uploading' | 'processing' | 'ready' | 'error' | 'expired';
 
 interface GraphResponse {
   readonly id?: string;
+  readonly published?: boolean;
   readonly status?: { video_status?: VideoStatus; processing_progress?: number };
   readonly error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string };
 }
 
 /**
- * Publishes a video to a Facebook Page through the Graph API. Meta downloads it from `videoUrl`
+ * Publishes a video to a Facebook Page through the Graph API. A post far enough ahead is handed to Facebook's own
+ * scheduler (`scheduled_publish_time`), so it goes live on time even if this server is asleep; a post due now is
+ * published at once. Meta downloads it from `videoUrl`
  * (`file_url`), so nothing passes through this server. `accountExternalId` is the Page id and the stored
  * credential is the Page access token. The Facebook video id is the "container": it is saved before waiting,
  * so a restart asks Facebook about that video instead of uploading a second copy.
@@ -30,14 +37,22 @@ export class FacebookPublisherService implements PlatformPublisher {
   readonly platform = Platform.FACEBOOK;
   /** Public so tests can run without waiting. */
   pollIntervalMs = POLL_INTERVAL_MS;
+  /** Public so tests (and a different setting) can change how far ahead Facebook schedules. */
+  scheduleDays = DEFAULT_SCHEDULE_DAYS;
+
+  get leadTimeMs(): number {
+    return this.scheduleDays * 86_400_000;
+  }
 
   async publish(context: PublishContext): Promise<PublishOutcome> {
     const token = parseMetaCredentials(context.credentials);
+    const remote = context.scheduledAt.getTime() - Date.now() >= MIN_REMOTE_LEAD_MS;
+    const outcome = (externalId: string): PublishOutcome => (remote ? { externalId, scheduled: true } : { externalId });
     let videoId = context.containerId;
     if (videoId) {
       const status = await this.getStatus(token, videoId);
       if (status === 'ready') {
-        return { externalId: videoId };
+        return outcome(videoId);
       }
       if (status === 'error' || status === 'expired') {
         videoId = undefined;
@@ -47,11 +62,11 @@ export class FacebookPublisherService implements PlatformPublisher {
       throw new Error(context.previousError ?? 'Publishing was interrupted too many times');
     }
     if (!videoId) {
-      videoId = await this.upload(token, context);
+      videoId = await this.upload(token, context, remote);
       await context.rememberContainer(videoId);
     }
     await this.waitUntilReady(token, videoId, context);
-    return { externalId: videoId };
+    return outcome(videoId);
   }
 
   async recover(context: PublishContext): Promise<PublishOutcome | null> {
@@ -60,17 +75,30 @@ export class FacebookPublisherService implements PlatformPublisher {
     }
     const token = parseMetaCredentials(context.credentials);
     const status = await this.getStatus(token, context.containerId).catch(() => null);
-    return status === 'ready' ? { externalId: context.containerId } : null;
+    if (status !== 'ready') {
+      return null;
+    }
+    const remote = context.scheduledAt.getTime() - Date.now() >= MIN_REMOTE_LEAD_MS;
+    return remote ? { externalId: context.containerId, scheduled: true } : { externalId: context.containerId };
   }
 
-  private async upload(token: string, context: PublishContext): Promise<string> {
+  async confirmPublished(credentials: string, externalId: string): Promise<boolean> {
+    const token = parseMetaCredentials(credentials);
+    const query = new URLSearchParams({ fields: 'published', access_token: token });
+    const body = await this.request(token, GRAPH_API_BASE, `${encodeURIComponent(externalId)}?${query.toString()}`, { method: 'GET' });
+    return body.published === true;
+  }
+
+  private async upload(token: string, context: PublishContext, remote: boolean): Promise<string> {
     const body = await this.request(token, GRAPH_VIDEO_BASE, `${context.accountExternalId}/videos`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         file_url: context.videoUrl,
         description: context.caption,
-        published: true,
+        ...(remote
+          ? { published: false, unpublished_content_type: 'SCHEDULED', scheduled_publish_time: Math.floor(context.scheduledAt.getTime() / 1000) }
+          : { published: true }),
         access_token: token,
       }),
     });
