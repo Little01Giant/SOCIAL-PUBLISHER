@@ -25,6 +25,9 @@ class MemoryStore implements ObjectStore {
     const body = this.objects.get(key);
     return body ? { size: body.length } : null;
   }
+  async signedUrl(key: string): Promise<string> {
+    return `https://signed.example.test/${key}?sig=1`;
+  }
   async delete(keys: readonly string[]): Promise<void> {
     keys.forEach((key) => this.objects.delete(key));
   }

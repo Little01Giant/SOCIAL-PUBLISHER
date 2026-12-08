@@ -35,7 +35,7 @@ export interface UploadReport {
   readonly failed: { fileName: string; reason: string }[];
 }
 
-type Fetch = (url: string, init?: { method: string }) => Promise<{ ok: boolean; status: number }>;
+type Fetch = (url: string, init?: { method: string; headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number }>;
 
 /**
  * Copies next month's videos from Drive to R2, then points their posts at R2. Run it from a computer, not
@@ -94,7 +94,7 @@ export class MonthUploadService {
           ? await this.ensureUploadedFromDisk(store, video.fileName, video.key, options.local)
           : await this.ensureUploaded(store, video.fileId, video.key);
         if (options.checkPublic !== false) {
-          await this.assertPublic(video.key);
+          await this.assertReachable(store, video.key);
         }
         const result = await this.posts.updateMany(
           {
@@ -172,15 +172,17 @@ export class MonthUploadService {
     return false;
   }
 
-  private async assertPublic(key: string): Promise<void> {
+  /**
+   * Fetches the video the way Meta will: from the public domain when there is one (HEAD), else through a signed
+   * link (a one-byte GET, because a signed link is valid for one HTTP method only).
+   */
+  private async assertReachable(store: ObjectStore, key: string): Promise<void> {
     const base = this.config.get<string>('R2_PUBLIC_BASE_URL');
-    if (!base) {
-      throw new Error('R2_PUBLIC_BASE_URL is not set, so the public URL cannot be checked');
-    }
-    const url = `${base.replace(/\/+$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`;
-    const response = await this.fetchFn(url, { method: 'HEAD' });
+    const response = base
+      ? await this.fetchFn(`${base.replace(/\/+$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`, { method: 'HEAD' })
+      : await this.fetchFn(await store.signedUrl(key, 600), { method: 'GET', headers: { Range: 'bytes=0-0' } });
     if (!response.ok) {
-      throw new Error(`Public URL answered ${response.status}; the bucket is not publicly readable yet`);
+      throw new Error(`The video URL answered ${response.status}; Meta would not be able to fetch it`);
     }
   }
 }

@@ -1,11 +1,13 @@
 import {
   DeleteObjectsCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
   type S3ClientConfig,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { ObjectStore } from './object-store.js';
 
 export interface R2Settings {
@@ -53,6 +55,11 @@ export class R2ObjectStore implements ObjectStore {
       }
       throw error;
     }
+  }
+
+  async signedUrl(key: string, ttlSeconds: number): Promise<string> {
+    // Signing is computed locally from the credentials; no request is made to R2.
+    return getSignedUrl(this.client as S3Client, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn: ttlSeconds });
   }
 
   async delete(keys: readonly string[]): Promise<void> {

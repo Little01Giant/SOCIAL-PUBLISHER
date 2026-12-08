@@ -4,7 +4,6 @@ import { Post, PostSchema } from '../queue/schemas/post.schema.js';
 import { SourcesModule } from '../sources/sources.module.js';
 import { Tenant, TenantSchema } from '../tenants/schemas/tenant.schema.js';
 import { MonthUploadService } from './month-upload.service.js';
-import { ObjectStoreProvider } from './object-store.provider.js';
 import { StorageCleanupService } from './storage-cleanup.service.js';
 
 @Module({
@@ -15,7 +14,7 @@ import { StorageCleanupService } from './storage-cleanup.service.js';
     ]),
     SourcesModule,
   ],
-  providers: [ObjectStoreProvider, MonthUploadService, StorageCleanupService],
-  exports: [MonthUploadService, StorageCleanupService, ObjectStoreProvider],
+  providers: [MonthUploadService, StorageCleanupService],
+  exports: [MonthUploadService, StorageCleanupService],
 })
 export class StorageModule {}

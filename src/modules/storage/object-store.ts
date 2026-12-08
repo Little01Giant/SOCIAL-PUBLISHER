@@ -3,6 +3,8 @@ export interface ObjectStore {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   /** Size in bytes, or null when the object does not exist. */
   head(key: string): Promise<{ size: number } | null>;
+  /** A link anyone can download the object from until it expires; the bucket itself stays private. */
+  signedUrl(key: string, ttlSeconds: number): Promise<string>;
   delete(keys: readonly string[]): Promise<void>;
   /** Every key under a prefix. */
   list(prefix: string): Promise<string[]>;

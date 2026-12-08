@@ -16,7 +16,7 @@
 ## Бичлэгийн хадгалалт: Cloudflare R2, сар сараар
 Түлхүүр нь `<tenantSlug>/<YYYY-MM>/<driveFileId>.mp4`. Нэг bucket, tenant тус бүр өөрийн prefix-тэй. Хадгалалт 10 GB-аас доош байвал үнэ $0.
 
-1. `.env`-д `R2_*` утгуудыг бөглөнө (R2_PUBLIC_BASE_URL-д өөрийн домэйны дэд хаяг).
+1. `.env`-д `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`-ыг бөглөнө. `R2_PUBLIC_BASE_URL` хоосон бол bucket хаалттай, нийтлэх үед 6 цагийн гарын үсэгтэй холбоос ашиглана.
 2. **Өөрийн компьютероос** (Render-ийн үнэгүй багц сард 5 GB-тай тул тэнд биш) дараа сарын бичлэгийг байршуулна:
    ```bash
    npm run r2:upload -- --month=2027-01           # dry-run, юу upload хийхийг харуулна

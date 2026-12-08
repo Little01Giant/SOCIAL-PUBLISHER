@@ -15,7 +15,7 @@
 
 ## 1. Үйлчилгээ, хаягууд (та үүсгэнэ)
 1. **MongoDB Atlas** (үнэгүй M0 хангалттай): cluster, DB хэрэглэгч, `0.0.0.0/0` сүлжээний эрх -> `MONGODB_URI`.
-2. **Cloudflare R2**: bucket үүсгээд "Manage R2 API Tokens"-оос Object Read & Write token авна -> `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Bucket-д `media.goaylal.mn` гэх мэт custom domain холбоно (r2.dev биш) -> `R2_PUBLIC_BASE_URL`. Домэйн Cloudflare-д байх ёстой.
+2. **Cloudflare R2**: bucket үүсгээд "Manage R2 API Tokens"-оос Object Read & Write token авна -> `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. **Custom domain, r2.dev шаардлагагүй.** Bucket хаалттай (Public Access: Disabled) үлдэнэ. Нийтлэх үед апп 6 цагийн гарын үсэгтэй холбоос үүсгэж Meta-д өгнө. `R2_PUBLIC_BASE_URL`-ыг хоосон үлдээнэ.
 3. **Render**: Web Service үүсгэнэ (үнэгүй багц унтдаг, тиймээс cron-оор сэрээнэ). Гарсан URL -> `PUBLIC_BASE_URL`.
 4. **Cron дуудагч** (cron-job.org гэх мэт): `POST {PUBLIC_BASE_URL}/api/cron/publish` 5 минут тутам, толгойд `Authorization: Bearer <CRON_SECRET>`.
 5. **Google Drive: шаардлагагүй.** Бичлэгийг `D:\Files\GoAylal`-аас шууд R2 руу upload хийнэ (`--local-root`).
