@@ -18,6 +18,16 @@ function required(flags: Map<string, string | true>, name: string): string {
   return value;
 }
 
+/** A token is wrapped as {accessToken}; a JSON object (YouTube/TikTok/Threads with extras) is stored as given. */
+export function credentialsFrom(token: string): string {
+  const trimmed = token.trim();
+  if (trimmed.startsWith('{')) {
+    JSON.parse(trimmed);
+    return trimmed;
+  }
+  return JSON.stringify({ accessToken: trimmed });
+}
+
 await run(async () => {
   const { flags } = parseArgs(process.argv.slice(2));
   const slug = required(flags, 'tenant');
@@ -47,7 +57,7 @@ await run(async () => {
     platform,
     externalId: required(flags, 'external-id'),
     displayName: required(flags, 'display-name'),
-    credentials: JSON.stringify({ accessToken: token }),
+    credentials: credentialsFrom(token),
   });
   log(`tenant ${tenant.slug} id=${String(tenant._id)}`);
   log(`account ${platform} id=${String(account._id)} (token stored encrypted)`);

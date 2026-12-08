@@ -16,6 +16,7 @@
     "account:add": "node dist/scripts/add-account.js",
     "migrate:old": "node dist/scripts/migrate-from-old.js",
     "schedule:import": "node dist/scripts/import-schedule.js",
+    "youtube:auth": "node dist/scripts/youtube-auth.js",
     "r2:status": "node dist/scripts/r2-status.js",
     "r2:upload": "node dist/scripts/r2-upload.js",
     "r2:cleanup": "node dist/scripts/r2-cleanup.js"
