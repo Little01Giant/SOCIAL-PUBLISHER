@@ -1,5 +1,5 @@
 import type { PublishContext } from '../platform-publisher.js';
-import { FacebookPublisherService, GRAPH_VIDEO_BASE } from './facebook-publisher.service.js';
+import { FacebookPublisherService, GRAPH_VIDEO_BASE, scheduleDaysFromEnv } from './facebook-publisher.service.js';
 
 const TOKEN = 'EAAB-page-secret';
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });
@@ -61,6 +61,11 @@ describe('FacebookPublisherService scheduling', () => {
     const body = JSON.parse(String(calls.find((call) => call.url.endsWith('/videos'))?.init?.body));
     expect(body.published).toBe(true);
     expect(body.scheduled_publish_time).toBeUndefined();
+  });
+
+  it('reads the schedule horizon from FACEBOOK_SCHEDULE_DAYS and ignores nonsense', () => {
+    expect(scheduleDaysFromEnv('14')).toBe(14);
+    expect([scheduleDaysFromEnv(undefined), scheduleDaysFromEnv('abc'), scheduleDaysFromEnv('45'), scheduleDaysFromEnv('0')]).toEqual([28, 28, 28, 28]);
   });
 
   it('takes posts 28 days ahead by default', () => {

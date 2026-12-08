@@ -15,6 +15,12 @@ export const DEFAULT_SCHEDULE_DAYS = 28;
 /** Facebook refuses a schedule closer than ~10 minutes; anything nearer is published at once. */
 export const MIN_REMOTE_LEAD_MS = 15 * 60_000;
 
+/** A whole number of days from 1 to 29; anything else falls back to the default. */
+export function scheduleDaysFromEnv(raw: string | undefined): number {
+  const days = Number(raw);
+  return Number.isInteger(days) && days >= 1 && days <= 29 ? days : DEFAULT_SCHEDULE_DAYS;
+}
+
 type VideoStatus = 'uploading' | 'processing' | 'ready' | 'error' | 'expired';
 
 interface GraphResponse {
@@ -38,7 +44,7 @@ export class FacebookPublisherService implements PlatformPublisher {
   /** Public so tests can run without waiting. */
   pollIntervalMs = POLL_INTERVAL_MS;
   /** Public so tests (and a different setting) can change how far ahead Facebook schedules. */
-  scheduleDays = DEFAULT_SCHEDULE_DAYS;
+  scheduleDays = scheduleDaysFromEnv(process.env.FACEBOOK_SCHEDULE_DAYS);
 
   get leadTimeMs(): number {
     return this.scheduleDays * 86_400_000;
