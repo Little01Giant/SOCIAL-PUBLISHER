@@ -4,7 +4,10 @@
  */
 import { createInterface } from 'node:readline';
 import { spawnSync } from 'node:child_process';
-import { parseArgs } from './common.js';
+import { AccountsService } from '../modules/tenants/accounts.service.js';
+import { Platform } from '../modules/tenants/schemas/account.schema.js';
+import { SecretBoxService } from '../common/crypto/secret-box.service.js';
+import { config, connect, parseArgs, run } from './common.js';
 
 const { flags } = parseArgs(process.argv.slice(2));
 const tenant = String(flags.get('tenant') ?? '');
@@ -27,6 +30,19 @@ const res = await fetch(`https://graph.threads.net/v1.0/me?fields=id,username&ac
 const me = (await res.json()) as { id?: string; username?: string; error?: { message?: string } };
 if (!me.id) throw new Error(`Token rejected: ${me.error?.message ?? res.status} (length ${token.length}, starts "${token.slice(0, 4)}")`);
 console.log(`Threads user: @${me.username} (${me.id})`);
+
+let updated = false;
+await run(async () => {
+  const { tenants, accounts } = await connect();
+  const owner = await tenants.findOne({ slug: tenant });
+  const existing = owner ? await accounts.findOne({ tenantId: owner._id, platform: Platform.THREADS, externalId: me.id }) : null;
+  if (existing) {
+    await new AccountsService(accounts, new SecretBoxService(config())).updateCredentials(existing._id, JSON.stringify({ accessToken: token }));
+    console.log(`Updated the token of the existing Threads account ${String(existing._id)} (stored encrypted).`);
+    updated = true;
+  }
+});
+if (updated) process.exit(0);
 
 const out = spawnSync(
   process.execPath,
