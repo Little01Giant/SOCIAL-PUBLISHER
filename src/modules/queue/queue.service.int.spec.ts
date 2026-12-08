@@ -48,7 +48,10 @@ function makeQueue(publisher: PlatformPublisher): QueueService {
     getPublishingAccount: async () => ({ platform: Platform.INSTAGRAM, externalId: 'ig-1', credentials: '{"accessToken":"t"}' }),
   } as unknown as AccountsService;
   const registry = { get: () => publisher } as unknown as PublisherRegistry;
-  const urls = { urlFor: (_type: SourceType, id: string) => `https://example.test/${id}` } as unknown as MediaUrlService;
+  const urls = {
+    urlFor: (source: { sourceType: SourceType; sourceFileId: string; mediaKey?: string }) =>
+      source.sourceType === SourceType.R2 ? `https://r2.test/${source.mediaKey}` : `https://example.test/${source.sourceFileId}`,
+  } as unknown as MediaUrlService;
   return new QueueService(posts, accounts, registry, urls);
 }
 

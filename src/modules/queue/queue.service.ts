@@ -105,7 +105,7 @@ export class QueueService {
     return {
       credentials: account.credentials,
       accountExternalId: account.externalId,
-      videoUrl: this.mediaUrls.urlFor(job.sourceType, job.sourceFileId),
+      videoUrl: this.mediaUrls.urlFor(job),
       caption: job.caption,
       fileName: job.fileName,
       containerId: job.containerId,

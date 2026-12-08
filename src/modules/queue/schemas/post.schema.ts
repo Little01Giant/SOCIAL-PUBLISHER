@@ -33,9 +33,17 @@ export class Post {
   @Prop({ type: String, required: true, enum: SourceType, default: SourceType.DRIVE })
   sourceType: SourceType;
 
-  /** Drive file id, or the R2 key. */
+  /** The Drive file id. It stays the post's identity (the unique index), even after the video moves to R2. */
   @Prop({ type: String, required: true })
   sourceFileId: string;
+
+  /** R2 object key (`<tenantSlug>/<YYYY-MM>/<fileId>.mp4`); set when `sourceType` is `r2`. */
+  @Prop({ type: String, index: true, sparse: true })
+  mediaKey?: string;
+
+  /** Set when the monthly cleanup removed the R2 object of an already published post. */
+  @Prop({ type: Date })
+  mediaDeletedAt?: Date;
 
   @Prop({ type: String, required: true })
   fileName: string;

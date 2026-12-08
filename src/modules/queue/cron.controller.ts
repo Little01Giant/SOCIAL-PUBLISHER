@@ -1,6 +1,7 @@
 import { Controller, Logger, Post, Res, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
+import { StorageCleanupService } from '../storage/storage-cleanup.service.js';
 import { CronSecretGuard } from './cron-secret.guard.js';
 import { QueueService } from './queue.service.js';
 
@@ -12,7 +13,28 @@ export class CronController {
   constructor(
     private readonly queue: QueueService,
     private readonly config: ConfigService,
+    private readonly cleanup: StorageCleanupService,
   ) {}
+
+  /**
+   * Monthly cleanup of R2: removes the videos of earlier months once all their posts are published.
+   * Deleting is OFF unless CLEANUP_ENABLED=true; otherwise it only reports what it would delete.
+   * Never touches the current month (see StorageCleanupService).
+   */
+  @Post('cleanup')
+  async cleanupStorage(): Promise<{ ok: true; dryRun: boolean; deleted: number; kept: number; orphans: number; sample: string[] }> {
+    const apply = this.config.get<string>('CLEANUP_ENABLED') === 'true';
+    const report = await this.cleanup.run({ before: StorageCleanupService.defaultBefore(), apply });
+    this.logger.log(`Cleanup ${apply ? 'applied' : 'dry run'}: ${report.deleted.length} deleted, ${report.kept.length} kept, ${report.orphans.length} orphan(s)`);
+    return {
+      ok: true,
+      dryRun: report.dryRun,
+      deleted: report.deleted.length,
+      kept: report.kept.length,
+      orphans: report.orphans.length,
+      sample: report.deleted.slice(0, 20),
+    };
+  }
 
   /**
    * Answers before any work starts: the cron service gives up after 30 s and Meta can take longer.

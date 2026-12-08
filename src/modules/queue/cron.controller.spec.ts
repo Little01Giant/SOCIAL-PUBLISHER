@@ -3,6 +3,7 @@ import type { ExecutionContext } from '@nestjs/common';
 import type { Response } from 'express';
 import { CronController } from './cron.controller.js';
 import { CronSecretGuard } from './cron-secret.guard.js';
+import type { StorageCleanupService } from '../storage/storage-cleanup.service.js';
 import type { QueueService } from './queue.service.js';
 
 function fakeQueue() {
@@ -11,6 +12,8 @@ function fakeQueue() {
     processQueue: vi.fn(async () => undefined),
   };
 }
+
+const noCleanup = {} as unknown as StorageCleanupService;
 
 function fakeResponse() {
   const res = { status: vi.fn(), json: vi.fn() };
@@ -23,7 +26,7 @@ describe('CronController', () => {
     for (const env of [{}, { PUBLISH_ENABLED: 'false' }, { PUBLISH_ENABLED: '1' }]) {
       const queue = fakeQueue();
       const res = fakeResponse();
-      await new CronController(queue as unknown as QueueService, new ConfigService(env)).publish(res as unknown as Response);
+      await new CronController(queue as unknown as QueueService, new ConfigService(env), noCleanup).publish(res as unknown as Response);
       expect(queue.processQueue).not.toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(202);
       expect(res.json).toHaveBeenCalledWith({ ok: true, dryRun: true, due: 2 });
@@ -33,12 +36,24 @@ describe('CronController', () => {
   it('publishes in the background when PUBLISH_ENABLED=true, answering 202 first', async () => {
     const queue = fakeQueue();
     const res = fakeResponse();
-    await new CronController(queue as unknown as QueueService, new ConfigService({ PUBLISH_ENABLED: 'true' })).publish(
+    await new CronController(queue as unknown as QueueService, new ConfigService({ PUBLISH_ENABLED: 'true' }), noCleanup).publish(
       res as unknown as Response,
     );
     expect(res.json).toHaveBeenCalledWith({ ok: true, dryRun: false });
     expect(queue.processQueue).toHaveBeenCalledTimes(1);
     expect(queue.previewDue).not.toHaveBeenCalled();
+  });
+
+  it('deletes from R2 only when CLEANUP_ENABLED=true; otherwise the cleanup is a dry run', async () => {
+    for (const [env, apply] of [[{}, false], [{ CLEANUP_ENABLED: 'false' }, false], [{ CLEANUP_ENABLED: 'true' }, true]] as const) {
+      const run = vi.fn(async () => ({ dryRun: !apply, before: new Date(), deleted: ['a/2026-11/x.mp4'], kept: [], orphans: [] }));
+      const controller = new CronController({} as QueueService, new ConfigService(env), { run } as unknown as StorageCleanupService);
+
+      const result = await controller.cleanupStorage();
+
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ apply }));
+      expect(result).toMatchObject({ ok: true, dryRun: !apply, deleted: 1 });
+    }
   });
 });
 

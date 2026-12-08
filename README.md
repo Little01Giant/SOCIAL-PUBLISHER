@@ -13,6 +13,23 @@
 
 Хуваарь оруулах: `npm run schedule:import -- <schedule.csv> <descriptions.csv> --account=<accountId> [--apply]`.
 
+## Бичлэгийн хадгалалт: Cloudflare R2, сар сараар
+Түлхүүр нь `<tenantSlug>/<YYYY-MM>/<driveFileId>.mp4`. Нэг bucket, tenant тус бүр өөрийн prefix-тэй. Хадгалалт 10 GB-аас доош байвал үнэ $0.
+
+1. `.env`-д `R2_*` утгуудыг бөглөнө (R2_PUBLIC_BASE_URL-д өөрийн домэйны дэд хаяг).
+2. **Өөрийн компьютероос** (Render-ийн үнэгүй багц сард 5 GB-тай тул тэнд биш) дараа сарын бичлэгийг байршуулна:
+   ```bash
+   npm run r2:upload -- --month=2027-01           # dry-run, юу upload хийхийг харуулна
+   npm run r2:upload -- --month=2027-01 --apply   # Drive -> R2, хэмжээг шалгаад постуудыг R2 руу шилжүүлнэ
+   ```
+   `--month` өгөхгүй бол Улаанбаатарын цагаар дараа сар. `--tenant=<slug>` нэг бизнесээр хязгаарлана. `--no-public-check` нийтийн хаягийн HEAD шалгалтыг алгасна.
+3. Шинэ сар эхэлсний дараа өмнөх сарын **бүрэн нийтлэгдсэн** бичлэгийг устгана:
+   ```bash
+   npm run r2:cleanup                             # dry-run
+   npm run r2:cleanup -- --apply                  # устгана (--before=YYYY-MM-DD)
+   ```
+   Эсвэл cron: `POST /api/cron/cleanup` (`CLEANUP_ENABLED=true` үед л устгана, үгүй бол тайлагнана). Нийтлэгдээгүй пост нэг л байвал тэр файл үлдэнэ. Одоогийн сарын эхнээс хойшхи огноо өгвөл татгалзана. Түлхүүрийн хэлбэрт таарахгүй объектод (жишээ нь `attractions/`) хэзээ ч хүрэхгүй.
+
 ## Ажиллуулах
 ```bash
 cp .env.example .env     # MONGODB_URI, MASTER_KEY, CRON_SECRET бөглө
